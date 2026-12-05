@@ -1,0 +1,27 @@
+# Unreal Engine build outputs and caches
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# Generated IDE projects and local settings
+.vs/
+.idea/
+.vscode/
+*.sln
+*.slnx
+*.suo
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln.DotSettings.user
+
+# Local tools and OS metadata
+/.codex/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Project documentation
+/Docs/
+AGENTS.md
