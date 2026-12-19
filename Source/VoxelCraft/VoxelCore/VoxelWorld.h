@@ -1,0 +1,51 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "VoxelCore/VoxelCoordinate.h"
+#include "ChunkColumn.h"
+
+namespace Voxel
+{
+	class FVoxelWorld
+	{
+	public:
+		void EnsureColumn(FIntPoint ColumnCoord)
+		{
+			Columns.FindOrAdd(ColumnCoord);
+		}
+		
+		EBlockType GetBlockType(const FIntVector WorldPosition) const
+		{
+			if (WorldPosition.Z < 0 || WorldPosition.Z >= WorldHeight)
+				return EBlockType::Air;
+			
+			const FBlockAddress Address = ResolveBlockAddress(WorldPosition);
+			
+			const FChunkColumn* Column = Columns.Find(Address.Column);
+			if (!Column)
+				return Voxel::EBlockType::Air;
+			
+			return Column->GetSection(Address.SectionIndex).GetBlockType(Address.Local);
+		}
+		
+		bool TrySetBlockType(const FIntVector WorldPosition, const Voxel::EBlockType BlockType)
+		{
+			if (WorldPosition.Z < 0 || WorldPosition.Z >= WorldHeight)
+				return false;
+			
+			const FBlockAddress Address = ResolveBlockAddress(WorldPosition);
+			
+			FChunkColumn* Column = Columns.Find(Address.Column);
+			if (!Column)
+			{
+				return false;
+			}
+
+			Column->GetSection(Address.SectionIndex).SetBlockType(Address.Local, BlockType);
+			return true;
+		}
+		
+	private:
+		TMap<FIntPoint, FChunkColumn> Columns;
+	};
+}
