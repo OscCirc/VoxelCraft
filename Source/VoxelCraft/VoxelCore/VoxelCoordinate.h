@@ -44,4 +44,11 @@ namespace Voxel
 	{
 		return Local.X + SectionSize * (Local.Y + SectionSize * Local.Z); 
 	}
+	
+	inline bool IsInsideSection(const FIntVector Local)
+	{
+		return Local.X >= 0 && Local.X < SectionSize
+			&& Local.Y >= 0 && Local.Y < SectionSize
+			&& Local.Z >= 0 && Local.Z < SectionSize;
+	}
 }

@@ -27,6 +27,21 @@ namespace Voxel
 			
 			return Column->GetSection(Address.SectionIndex).GetBlockType(Address.Local);
 		}
+
+		const FChunkSection* FindSection(const FIntVector SectionCoord) const
+		{
+			if (SectionCoord.Z < 0 || SectionCoord.Z >= SectionsPerColumn)
+				return nullptr;
+			
+			const FIntPoint ColumnCoord(SectionCoord.X, SectionCoord.Y);
+			const FChunkColumn* Column = Columns.Find(ColumnCoord);
+			if (!Column)
+			{
+				return nullptr;
+			}
+			
+			return &Column->GetSection(SectionCoord.Z);
+		}
 		
 		bool TrySetBlockType(const FIntVector WorldPosition, const Voxel::EBlockType BlockType)
 		{
