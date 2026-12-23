@@ -20,7 +20,7 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Voxel")
-	TObjectPtr<UProceduralMeshComponent> ProcMesh;
+	TMap<FIntVector, TObjectPtr<UProceduralMeshComponent>> SectionMeshes;
 	
 	UPROPERTY(EditAnywhere, Category = "Voxel")
 	bool bUseGreedy = true;
