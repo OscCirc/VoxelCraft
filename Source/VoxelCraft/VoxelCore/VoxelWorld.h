@@ -43,20 +43,25 @@ namespace Voxel
 			return &Column->GetSection(SectionCoord.Z);
 		}
 		
-		bool TrySetBlockType(const FIntVector WorldPosition, const Voxel::EBlockType BlockType)
+		bool TrySetBlockType(const FIntVector BlockCoord, const Voxel::EBlockType BlockType)
 		{
-			if (WorldPosition.Z < 0 || WorldPosition.Z >= WorldHeight)
+			if (BlockCoord.Z < 0 || BlockCoord.Z >= WorldHeight)
 				return false;
 			
-			const FBlockAddress Address = ResolveBlockAddress(WorldPosition);
+			const FBlockAddress Address = ResolveBlockAddress(BlockCoord);
 			
 			FChunkColumn* Column = Columns.Find(Address.Column);
 			if (!Column)
 			{
 				return false;
 			}
+			
+			FChunkSection& Section = Column->GetSection(Address.SectionIndex);
+			
+			if (Section.GetBlockType(Address.Local) == BlockType)
+				return false;
 
-			Column->GetSection(Address.SectionIndex).SetBlockType(Address.Local, BlockType);
+			Section.SetBlockType(Address.Local, BlockType);
 			return true;
 		}
 		

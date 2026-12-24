@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "VoxelCore/VoxelWorld.h"
 #include "VoxelSectionPreview.generated.h"
 
 class UProceduralMeshComponent;
@@ -18,10 +19,23 @@ public:
 	AVoxelSectionPreview();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	
+	UFUNCTION()
+	void DebugSetBlock(FIntVector BlockCoord, bool bStone);
+	
+protected:
+	virtual void BeginPlay() override;
+	
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Voxel")
 	TMap<FIntVector, TObjectPtr<UProceduralMeshComponent>> SectionMeshes;
 	
+	Voxel::FVoxelWorld PreviewWorld;
+	
 	UPROPERTY(EditAnywhere, Category = "Voxel")
 	bool bUseGreedy = true;
+	
+	void ResetPreviewWorld();
+	
+	void RebuildSection(const FIntVector& SectionCoord);
 };
