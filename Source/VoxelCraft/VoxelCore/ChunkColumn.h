@@ -4,8 +4,8 @@
 
 namespace Voxel
 {
-	static_assert(WorldHeight % SectionSize == 0);
-	inline constexpr int32 SectionsPerColumn = WorldHeight / SectionSize;
+	static_assert(WorldHeightInBlocks % SectionSizeInBlocks == 0);
+	inline constexpr int32 SectionsPerColumn = WorldHeightInBlocks / SectionSizeInBlocks;
 	
 	class FChunkColumn
 	{

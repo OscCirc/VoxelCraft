@@ -12,7 +12,7 @@ namespace Voxel
 		Stone = 1
 	};
 	
-	inline constexpr int32 SectionSize = 16;
-	inline constexpr int32 WorldHeight = 128;
-	inline constexpr double BlockSize = 100.0;
+	inline constexpr int32 SectionSizeInBlocks = 16;
+	inline constexpr int32 WorldHeightInBlocks = 128;
+	inline constexpr double BlockSizeInCm = 100.0;
 }

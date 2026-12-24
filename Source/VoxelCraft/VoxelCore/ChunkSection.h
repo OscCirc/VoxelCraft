@@ -8,17 +8,17 @@ namespace Voxel
 	class FChunkSection
 	{
 	public:
-		EBlockType GetBlockType(const FIntVector Local) const
+		EBlockType GetBlockType(const FIntVector LocalBlockCoord) const
 		{
-			return Blocks[ToLinearIndex(Local)];
+			return Blocks[ToLinearIndex(LocalBlockCoord)];
 		}
 		
-		void SetBlockType(const FIntVector Local, const EBlockType BlockType)
+		void SetBlockType(const FIntVector LocalBlockCoord, const EBlockType BlockType)
 		{
-			Blocks[ToLinearIndex(Local)] = BlockType;
+			Blocks[ToLinearIndex(LocalBlockCoord)] = BlockType;
 		}
 		
 	private:
-		EBlockType Blocks[SectionSize * SectionSize * SectionSize]{};
+		EBlockType Blocks[SectionSizeInBlocks * SectionSizeInBlocks * SectionSizeInBlocks]{};
 	};
 }

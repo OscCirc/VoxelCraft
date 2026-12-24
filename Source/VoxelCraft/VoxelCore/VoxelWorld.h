@@ -14,18 +14,18 @@ namespace Voxel
 			Columns.FindOrAdd(ColumnCoord);
 		}
 		
-		EBlockType GetBlockType(const FIntVector WorldPosition) const
+		EBlockType GetBlockType(const FIntVector WorldBlockCoord) const
 		{
-			if (WorldPosition.Z < 0 || WorldPosition.Z >= WorldHeight)
+			if (WorldBlockCoord.Z < 0 || WorldBlockCoord.Z >= WorldHeightInBlocks)
 				return EBlockType::Air;
 			
-			const FBlockAddress Address = ResolveBlockAddress(WorldPosition);
+			const FBlockAddress Address = ResolveBlockAddress(WorldBlockCoord);
 			
-			const FChunkColumn* Column = Columns.Find(Address.Column);
+			const FChunkColumn* Column = Columns.Find(Address.ColumnCoord);
 			if (!Column)
 				return Voxel::EBlockType::Air;
 			
-			return Column->GetSection(Address.SectionIndex).GetBlockType(Address.Local);
+			return Column->GetSection(Address.SectionIndex).GetBlockType(Address.LocalBlockCoord);
 		}
 
 		const FChunkSection* FindSection(const FIntVector SectionCoord) const
@@ -43,14 +43,14 @@ namespace Voxel
 			return &Column->GetSection(SectionCoord.Z);
 		}
 		
-		bool TrySetBlockType(const FIntVector BlockCoord, const Voxel::EBlockType BlockType)
+		bool TrySetBlockType(const FIntVector WorldBlockCoord, const Voxel::EBlockType BlockType)
 		{
-			if (BlockCoord.Z < 0 || BlockCoord.Z >= WorldHeight)
+			if (WorldBlockCoord.Z < 0 || WorldBlockCoord.Z >= WorldHeightInBlocks)
 				return false;
 			
-			const FBlockAddress Address = ResolveBlockAddress(BlockCoord);
+			const FBlockAddress Address = ResolveBlockAddress(WorldBlockCoord);
 			
-			FChunkColumn* Column = Columns.Find(Address.Column);
+			FChunkColumn* Column = Columns.Find(Address.ColumnCoord);
 			if (!Column)
 			{
 				return false;
@@ -58,10 +58,10 @@ namespace Voxel
 			
 			FChunkSection& Section = Column->GetSection(Address.SectionIndex);
 			
-			if (Section.GetBlockType(Address.Local) == BlockType)
+			if (Section.GetBlockType(Address.LocalBlockCoord) == BlockType)
 				return false;
 
-			Section.SetBlockType(Address.Local, BlockType);
+			Section.SetBlockType(Address.LocalBlockCoord, BlockType);
 			return true;
 		}
 		

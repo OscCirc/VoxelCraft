@@ -21,7 +21,7 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	
 	UFUNCTION()
-	void DebugSetBlock(FIntVector BlockCoord, bool bStone);
+	void DebugSetBlock(FIntVector WorldBlockCoord, bool bStone);
 	
 protected:
 	virtual void BeginPlay() override;

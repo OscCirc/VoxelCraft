@@ -44,7 +44,7 @@ namespace Voxel
 	};
 	
 	void FChunkMesher::AppendQuad(FChunkMeshData& MeshData, const FVector& V0, const FVector& V1, const FVector& V2,
-    	const FVector& V3, const FVector& Normal, const FIntPoint& Size)
+		const FVector& V3, const FVector& Normal, const FIntPoint& QuadSizeInBlocks)
 	{
 		const int32 BaseIndex = MeshData.Vertices.Num();
     	
@@ -59,9 +59,9 @@ namespace Voxel
     	
 		MeshData.UVs.Append({
 			FVector2D{0, 0},
-			FVector2D{0, double(Size.Y)},
-			FVector2D{double(Size.X), double(Size.Y)},
-			FVector2D{double(Size.X), 0}
+			FVector2D{0, double(QuadSizeInBlocks.Y)},
+			FVector2D{double(QuadSizeInBlocks.X), double(QuadSizeInBlocks.Y)},
+			FVector2D{double(QuadSizeInBlocks.X), 0}
 		});
 	}
 
@@ -92,43 +92,43 @@ namespace Voxel
 	}
 
 	FChunkMeshData FChunkMesher::BuildGreedyMesh(const FChunkSection& ChunkSection,
-		const FBoundarySampler& SamplerOutside)
+		const FBoundarySampler& SampleOutside)
 	{
 		FChunkMeshData ChunkMeshData;
 		
 		FFaceMask Mask;
 		for (const FBlockFace& Face : BlockFaces)
 		{
-			FIntVector AxisU = Face.GetAxisU();
-			FIntVector AxisV = Face.GetAxisV();
-			for (int32 Slice = 0; Slice < SectionSize; ++Slice)
+			const FIntVector AxisU = Face.GetAxisU();
+			const FIntVector AxisV = Face.GetAxisV();
+			for (int32 SliceIndex = 0; SliceIndex < SectionSizeInBlocks; ++SliceIndex)
 			{
-				BuildFaceMask(ChunkSection, Mask, Face, Slice, SamplerOutside);
+				BuildFaceMask(ChunkSection, Mask, Face, SliceIndex, SampleOutside);
 				
-				FIntVector Origin = Face.Corners[0] * (SectionSize - 1) - Face.Direction * Slice;
+				const FIntVector SliceOriginBlockCoord = Face.GetSliceOriginBlockCoord(SliceIndex);
 				
-				for (int32 V = 0; V < SectionSize; ++V)
+				for (int32 V = 0; V < SectionSizeInBlocks; ++V)
 				{
-					for (int32 U = 0; U < SectionSize; ++U)
+					for (int32 U = 0; U < SectionSizeInBlocks; ++U)
 					{
 						if (Mask[V][U] == EBlockType::Air)
 							continue;
 						
-						FIntPoint Size = ConsumeRectangle(Mask, U, V);
+						const FIntPoint QuadSizeInBlocks = ConsumeRectangle(Mask, U, V);
 						
-						FIntVector Local = Origin + AxisU * U + AxisV * V;
-						FIntVector P = Local + Face.Corners[0];
+						const FIntVector LocalBlockCoord = SliceOriginBlockCoord + AxisU * U + AxisV * V;
+						const FIntVector LocalVertexCoord = LocalBlockCoord + Face.CornerOffsets[0];
 
-						FIntVector DU = AxisU * Size.X;
-						FIntVector DV = AxisV * Size.Y;
+						const FIntVector DU = AxisU * QuadSizeInBlocks.X;
+						const FIntVector DV = AxisV * QuadSizeInBlocks.Y;
 						
 						AppendQuad(ChunkMeshData,
-							FVector(P) * BlockSize,
-							FVector(P + DV) * BlockSize,
-							FVector(P + DU + DV) * BlockSize,
-							FVector(P + DU) * BlockSize,
+							FVector(LocalVertexCoord) * BlockSizeInCm,
+							FVector(LocalVertexCoord + DV) * BlockSizeInCm,
+							FVector(LocalVertexCoord + DU + DV) * BlockSizeInCm,
+							FVector(LocalVertexCoord + DU) * BlockSizeInCm,
 							FVector(Face.Direction),
-							Size
+							QuadSizeInBlocks
 						);
 					}
 				}
@@ -142,29 +142,29 @@ namespace Voxel
 	{
 		FChunkMeshData ChunkMeshData;
 		
-		for (int32 Z = 0; Z < SectionSize; ++Z)
+		for (int32 Z = 0; Z < SectionSizeInBlocks; ++Z)
 		{
-			for (int32 Y = 0; Y < SectionSize; ++Y)
+			for (int32 Y = 0; Y < SectionSizeInBlocks; ++Y)
 			{
-				for (int32 X = 0; X < SectionSize; ++X)
+				for (int32 X = 0; X < SectionSizeInBlocks; ++X)
 				{
-					const FIntVector Local(X, Y, Z);	// Block local index
-					const EBlockType BlockType = ChunkSection.GetBlockType(Local);
+					const FIntVector LocalBlockCoord(X, Y, Z);
+					const EBlockType BlockType = ChunkSection.GetBlockType(LocalBlockCoord);
 					
 					if (!GetBlockDefinition(BlockType).bRenderable)
 						continue;
 					
 					for (const FBlockFace& Face : BlockFaces)
 					{
-						if (bCullHiddenFace && IsOccluded(Local + Face.Direction, ChunkSection, SampleOutside))
+						if (bCullHiddenFace && IsOccluded(LocalBlockCoord + Face.Direction, ChunkSection, SampleOutside))
 							continue;
 						
 						AppendQuad(
 							ChunkMeshData,
-							FVector(Local + Face.Corners[0]) * BlockSize,
-							FVector(Local + Face.Corners[1]) * BlockSize,
-							FVector(Local + Face.Corners[2]) * BlockSize,
-							FVector(Local + Face.Corners[3]) * BlockSize,
+							FVector(LocalBlockCoord + Face.CornerOffsets[0]) * BlockSizeInCm,
+							FVector(LocalBlockCoord + Face.CornerOffsets[1]) * BlockSizeInCm,
+							FVector(LocalBlockCoord + Face.CornerOffsets[2]) * BlockSizeInCm,
+							FVector(LocalBlockCoord + Face.CornerOffsets[3]) * BlockSizeInCm,
 							FVector(Face.Direction)
 							);
 					}
@@ -176,34 +176,36 @@ namespace Voxel
 		return ChunkMeshData;
 	}
 
-	bool FChunkMesher::IsOccluded(const FIntVector Neighbour, const FChunkSection& Section,
-		const FBoundarySampler& Sampler)
+	bool FChunkMesher::IsOccluded(const FIntVector NeighbourLocalBlockCoord, const FChunkSection& Section,
+		const FBoundarySampler& SampleOutside)
 	{
-		return IsInsideSection(Neighbour)
-			? GetBlockDefinition(Section.GetBlockType(Neighbour)).bOccludeNeighborFace 
-			: GetBlockDefinition(Sampler(Neighbour)).bOccludeNeighborFace;
+		return IsInsideSection(NeighbourLocalBlockCoord)
+			? GetBlockDefinition(Section.GetBlockType(NeighbourLocalBlockCoord)).bOccludeNeighborFace
+			: GetBlockDefinition(SampleOutside(NeighbourLocalBlockCoord)).bOccludeNeighborFace;
 	}
 
 	// Build face mask per slice
-	void FChunkMesher::BuildFaceMask(const FChunkSection& Section, FFaceMask& Mask, const FBlockFace& Face, const int32 Slice, const FBoundarySampler& Sampler)
+	void FChunkMesher::BuildFaceMask(const FChunkSection& Section, FFaceMask& Mask, const FBlockFace& Face,
+		const int32 SliceIndex, const FBoundarySampler& SampleOutside)
 	{
-		const FIntVector Origin = Face.GetSliceOrigin(Slice);
+		const FIntVector SliceOriginBlockCoord = Face.GetSliceOriginBlockCoord(SliceIndex);
 		
 		const FIntVector AxisU = Face.GetAxisU();
 		const FIntVector AxisV = Face.GetAxisV();
 		
-		for (int32 V = 0; V < SectionSize; ++V)
+		for (int32 V = 0; V < SectionSizeInBlocks; ++V)
 		{
-			for (int32 U = 0; U < SectionSize; ++U)
+			for (int32 U = 0; U < SectionSizeInBlocks; ++U)
 			{
-				const FIntVector Local = Origin + AxisU * U + AxisV * V;
+				const FIntVector LocalBlockCoord = SliceOriginBlockCoord + AxisU * U + AxisV * V;
 				
-				const EBlockType Type = Section.GetBlockType(Local);
+				const EBlockType Type = Section.GetBlockType(LocalBlockCoord);
 				
 				Mask[V][U] = EBlockType::Air;
 				
 				// The block itself should be renderable and it should not be occluded by its neighbour
-				if (GetBlockDefinition(Type).bRenderable && !IsOccluded(Local + Face.Direction, Section, Sampler))
+				if (GetBlockDefinition(Type).bRenderable
+					&& !IsOccluded(LocalBlockCoord + Face.Direction, Section, SampleOutside))
 				{
 					Mask[V][U] = Type;
 				}
@@ -218,14 +220,14 @@ namespace Voxel
 		
 		// Horizontal expansion
 		int32 Width = 1;
-		while (U + Width < SectionSize && Mask[V][U + Width] == Type)
+		while (U + Width < SectionSizeInBlocks && Mask[V][U + Width] == Type)
 		{
 			Width++;
 		}
 		
 		// Vertical expansion
 		int32 Height = 1;
-		while (V + Height < SectionSize)
+		while (V + Height < SectionSizeInBlocks)
 		{
 			int32 Offset = 0;
 			

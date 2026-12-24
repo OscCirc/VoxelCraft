@@ -7,20 +7,24 @@
 namespace Voxel
 {
 	class FChunkSection;
-	using FBoundarySampler = TFunctionRef<EBlockType(FIntVector)>;
+	// The sampled block is one cell outside the section, relative to its origin.
+	using FBoundarySampler = TFunctionRef<EBlockType(FIntVector LocalBlockCoord)>;
 	
 	struct FBlockFace
 	{
 		FIntVector Direction;
-		FIntVector Corners[4];
+		FIntVector CornerOffsets[4];
 		
-		FIntVector GetAxisU() const { return Corners[3] - Corners[0]; }
-		FIntVector GetAxisV() const { return Corners[1] - Corners[0]; }
+		FIntVector GetAxisU() const { return CornerOffsets[3] - CornerOffsets[0]; }
+		FIntVector GetAxisV() const { return CornerOffsets[1] - CornerOffsets[0]; }
 		
-		// Get the index of origin block of the slice
-		FIntVector GetSliceOrigin(const int32 Slice) const { return Corners[0] * (SectionSize - 1) - Direction * Slice; }
+		// Section-local block at (U, V) = (0, 0) on this slice.
+		FIntVector GetSliceOriginBlockCoord(const int32 SliceIndex) const
+		{
+			return CornerOffsets[0] * (SectionSizeInBlocks - 1) - Direction * SliceIndex;
+		}
 	};
-	using FFaceMask = EBlockType[SectionSize][SectionSize];
+	using FFaceMask = EBlockType[SectionSizeInBlocks][SectionSizeInBlocks];
 	
 	class FChunkMesher
 	{
@@ -29,7 +33,7 @@ namespace Voxel
 		static FChunkMeshData BuildCulledMesh(const FChunkSection& ChunkSection);
 		static FChunkMeshData BuildCulledMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SampleOutside);
 		static FChunkMeshData BuildGreedyMesh(const FChunkSection& ChunkSection);
-		static FChunkMeshData BuildGreedyMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SamplerOutside);
+		static FChunkMeshData BuildGreedyMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SampleOutside);
 		
 	private:
 		static void AppendQuad(
@@ -39,13 +43,15 @@ namespace Voxel
 			const FVector& V2,
 			const FVector& V3,
 			const FVector& Normal,
-			const FIntPoint& Size = FIntPoint(1, 1)
+			const FIntPoint& QuadSizeInBlocks = FIntPoint(1, 1)
 		);
 		static FChunkMeshData BuildMesh(const FChunkSection& ChunkSection, bool bCullHiddenFace, const FBoundarySampler& SampleOutside);
 		
 		// Utils
-		static bool IsOccluded(const FIntVector Neighbour, const FChunkSection& Section, const FBoundarySampler& Sampler);
-		static void BuildFaceMask(const FChunkSection& Section, FFaceMask& Mask, const FBlockFace& Face, int32 Slice, const FBoundarySampler& Sampler);
+		static bool IsOccluded(FIntVector NeighbourLocalBlockCoord, const FChunkSection& Section,
+			const FBoundarySampler& SampleOutside);
+		static void BuildFaceMask(const FChunkSection& Section, FFaceMask& Mask, const FBlockFace& Face,
+			int32 SliceIndex, const FBoundarySampler& SampleOutside);
 		static FIntPoint ConsumeRectangle(FFaceMask& Mask, int32 U, int32 V);
 	};
 }

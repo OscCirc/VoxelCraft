@@ -16,22 +16,22 @@ AVoxelSectionPreview::AVoxelSectionPreview()
 	
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Scene Root")));
 	
-	for (int32 X = -1; X <= 0; ++X)
+	for (int32 SectionX = -1; SectionX <= 0; ++SectionX)
 	{
-		const FIntVector Coord(X, 0, 0);
+		const FIntVector SectionCoord(SectionX, 0, 0);
 		
-		const FName ComponentName(*FString::Printf(TEXT("Section_%d"), X));
+		const FName ComponentName(*FString::Printf(TEXT("Section_%d"), SectionX));
 		UProceduralMeshComponent* Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(ComponentName);
 		
 		Mesh->SetupAttachment(GetRootComponent());
 		
-		Mesh->SetRelativeLocation(
-			FVector(Coord * Voxel::SectionSize) * Voxel::BlockSize
-		);
+		const FIntVector SectionOriginBlockCoord = SectionCoord * Voxel::SectionSizeInBlocks;
+		const FVector SectionRelativePosition = FVector(SectionOriginBlockCoord) * Voxel::BlockSizeInCm;
+		Mesh->SetRelativeLocation(SectionRelativePosition);
 		
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		
-		SectionMeshes.Add(Coord, Mesh);
+		SectionMeshes.Add(SectionCoord, Mesh);
 	}
 }
 
@@ -42,19 +42,18 @@ void AVoxelSectionPreview::OnConstruction(const FTransform& Transform)
 	ResetPreviewWorld();
 }
 
-void AVoxelSectionPreview::DebugSetBlock(FIntVector BlockCoord, bool bStone)
+void AVoxelSectionPreview::DebugSetBlock(FIntVector WorldBlockCoord, bool bStone)
 {
 	/* Try to change the block */
-	Voxel::FBlockAddress BlockAddress = Voxel::ResolveBlockAddress(BlockCoord);
-
-	FIntVector SectionCoord = FIntVector(BlockAddress.Column.X, BlockAddress.Column.Y, BlockAddress.SectionIndex);
+	const Voxel::FBlockAddress Address = Voxel::ResolveBlockAddress(WorldBlockCoord);
+	const FIntVector SectionCoord = Address.GetSectionCoord();
 	
 	if (!SectionMeshes.Contains(SectionCoord))
 		return;
 	
 	const Voxel::EBlockType BlockType = bStone ? Voxel::EBlockType::Stone : Voxel::EBlockType::Air;
 	
-	if (!PreviewWorld.TrySetBlockType(BlockCoord, BlockType))
+	if (!PreviewWorld.TrySetBlockType(WorldBlockCoord, BlockType))
 		return;
 	
 	/* If block changed, rebuild the influenced sections */
@@ -62,13 +61,13 @@ void AVoxelSectionPreview::DebugSetBlock(FIntVector BlockCoord, bool bStone)
 	
 	for (int32 Axis = 0; Axis < 3; ++Axis)
 	{
-		int32 Local = BlockAddress.Local[Axis];
+		const int32 LocalAxisCoord = Address.LocalBlockCoord[Axis];
 		
-		if (Local != 0 && Local != Voxel::SectionSize - 1)
+		if (LocalAxisCoord != 0 && LocalAxisCoord != Voxel::SectionSizeInBlocks - 1)
 			continue;
 		
 		FIntVector NeighbourSectionCoord = SectionCoord;
-		NeighbourSectionCoord[Axis] += Local == 0 ? -1 : 1;
+		NeighbourSectionCoord[Axis] += LocalAxisCoord == 0 ? -1 : 1;
 		
 		if (SectionMeshes.Contains(NeighbourSectionCoord))
 			RebuildSection(NeighbourSectionCoord);
@@ -94,14 +93,12 @@ void AVoxelSectionPreview::ResetPreviewWorld()
 	{
 		for (int32 X = -2; X < 2; ++X)
 		{
-			const int32 Height = X < 0 ? 1 : 2;
+			const int32 HeightInBlocks = X < 0 ? 1 : 2;
 
-			for (int32 Z = 0; Z < Height; ++Z)
+			for (int32 Z = 0; Z < HeightInBlocks; ++Z)
 			{
-				PreviewWorld.TrySetBlockType(
-					FIntVector(X, Y, Z),
-					Voxel::EBlockType::Stone
-				);
+				const FIntVector WorldBlockCoord(X, Y, Z);
+				PreviewWorld.TrySetBlockType(WorldBlockCoord, Voxel::EBlockType::Stone);
 			}
 		}
 	}
@@ -118,15 +115,16 @@ void AVoxelSectionPreview::RebuildSection(const FIntVector& SectionCoord)
 		
 	const Voxel::FChunkSection& Section = *PreviewWorld.FindSection(SectionCoord);
 
-	const FIntVector Origin = SectionCoord * Voxel::SectionSize;
-	const auto OutsideSampler = [this, Origin](FIntVector Local)
+	const FIntVector SectionOriginBlockCoord = SectionCoord * Voxel::SectionSizeInBlocks;
+	const auto SampleOutside = [this, SectionOriginBlockCoord](FIntVector LocalBlockCoord)
 	{
-		return PreviewWorld.GetBlockType(Origin + Local);
+		const FIntVector WorldBlockCoord = SectionOriginBlockCoord + LocalBlockCoord;
+		return PreviewWorld.GetBlockType(WorldBlockCoord);
 	};
 		
 	const Voxel::FChunkMeshData MeshData = bUseGreedy 
-		? Voxel::FChunkMesher::BuildGreedyMesh(Section, OutsideSampler)
-		: Voxel::FChunkMesher::BuildCulledMesh(Section, OutsideSampler);
+		? Voxel::FChunkMesher::BuildGreedyMesh(Section, SampleOutside)
+		: Voxel::FChunkMesher::BuildCulledMesh(Section, SampleOutside);
 		
 	if (MeshData.Indices.IsEmpty())
 	{

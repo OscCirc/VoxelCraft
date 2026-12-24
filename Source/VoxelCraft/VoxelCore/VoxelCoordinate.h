@@ -5,50 +5,54 @@
 
 namespace Voxel
 {
+	// Coordinates identify grid cells or vertices. Positions are measured in UE centimeters.
 	struct FBlockAddress
 	{
-		FIntPoint Column;
-		int32 SectionIndex;	// index in chunk cloumn
-		FIntVector Local;
+		FIntPoint ColumnCoord;
+		int32 SectionIndex; // Vertical index within the column.
+		FIntVector LocalBlockCoord;
+
+		FIntVector GetSectionCoord() const
+		{
+			return FIntVector(ColumnCoord.X, ColumnCoord.Y, SectionIndex);
+		}
 	};
 
-	/*
-	 *	We use this function to calculate global column and local coordinates per horizontal axis.
-	 *	TODO: We can use bitwise operation to get rid of conditional branches.
-	 */
-	inline void SplitHorizontalAxis(const int32 World, int32& OutColumn, int32& OutLocal)
+	// Floor division keeps the local block coordinate non-negative for negative world coordinates.
+	// TODO: We can use bitwise operations to remove the conditional branch.
+	inline void SplitHorizontalAxis(const int32 WorldBlockCoord, int32& OutColumnCoord, int32& OutLocalBlockCoord)
 	{
-		OutColumn = World / SectionSize;
-		OutLocal = World % SectionSize;
+		OutColumnCoord = WorldBlockCoord / SectionSizeInBlocks;
+		OutLocalBlockCoord = WorldBlockCoord % SectionSizeInBlocks;
 		
-		if (OutLocal < 0)
+		if (OutLocalBlockCoord < 0)
 		{
-			--OutColumn;
-			OutLocal += SectionSize;
+			--OutColumnCoord;
+			OutLocalBlockCoord += SectionSizeInBlocks;
 		}
 	}
 	
-	inline FBlockAddress ResolveBlockAddress(const FIntVector WorldBlock)
+	inline FBlockAddress ResolveBlockAddress(const FIntVector WorldBlockCoord)
 	{
 		FBlockAddress Address;
-		SplitHorizontalAxis(WorldBlock.X, Address.Column.X, Address.Local.X);
-		SplitHorizontalAxis(WorldBlock.Y, Address.Column.Y, Address.Local.Y);
+		SplitHorizontalAxis(WorldBlockCoord.X, Address.ColumnCoord.X, Address.LocalBlockCoord.X);
+		SplitHorizontalAxis(WorldBlockCoord.Y, Address.ColumnCoord.Y, Address.LocalBlockCoord.Y);
 		
-		Address.SectionIndex = WorldBlock.Z / SectionSize;
-		Address.Local.Z = WorldBlock.Z % SectionSize;
+		Address.SectionIndex = WorldBlockCoord.Z / SectionSizeInBlocks;
+		Address.LocalBlockCoord.Z = WorldBlockCoord.Z % SectionSizeInBlocks;
 		
 		return Address;
 	}
 	
-	inline int32 ToLinearIndex(const FIntVector Local)
+	inline int32 ToLinearIndex(const FIntVector LocalBlockCoord)
 	{
-		return Local.X + SectionSize * (Local.Y + SectionSize * Local.Z); 
+		return LocalBlockCoord.X + SectionSizeInBlocks * (LocalBlockCoord.Y + SectionSizeInBlocks * LocalBlockCoord.Z);
 	}
 	
-	inline bool IsInsideSection(const FIntVector Local)
+	inline bool IsInsideSection(const FIntVector LocalBlockCoord)
 	{
-		return Local.X >= 0 && Local.X < SectionSize
-			&& Local.Y >= 0 && Local.Y < SectionSize
-			&& Local.Z >= 0 && Local.Z < SectionSize;
+		return LocalBlockCoord.X >= 0 && LocalBlockCoord.X < SectionSizeInBlocks
+			&& LocalBlockCoord.Y >= 0 && LocalBlockCoord.Y < SectionSizeInBlocks
+			&& LocalBlockCoord.Z >= 0 && LocalBlockCoord.Z < SectionSizeInBlocks;
 	}
 }
