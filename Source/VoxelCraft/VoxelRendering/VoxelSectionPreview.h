@@ -8,6 +8,7 @@
 #include "VoxelSectionPreview.generated.h"
 
 class UProceduralMeshComponent;
+class UMaterialInterface;
 
 UCLASS()
 class VOXELCRAFT_API AVoxelSectionPreview : public AActor
@@ -34,7 +35,15 @@ private:
 	
 	UPROPERTY(EditAnywhere, Category = "Voxel")
 	bool bUseGreedy = true;
+
+	UPROPERTY(EditAnywhere, Category = "Voxel|Rendering")
+	TObjectPtr<UMaterialInterface> OpaqueMaterials;
 	
+	UPROPERTY(EditAnywhere, Category = "Voxel|Rendering")
+	TObjectPtr<UMaterialInterface> CutoutMaterials;
+	
+	UPROPERTY(EditAnywhere, Category = "Voxel|Rendering")
+	TObjectPtr<UMaterialInterface> TranslucentMaterials;
 	void ResetPreviewWorld();
 	
 	void RebuildSection(const FIntVector& SectionCoord);

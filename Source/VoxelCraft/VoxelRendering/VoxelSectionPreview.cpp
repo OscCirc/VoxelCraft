@@ -4,6 +4,7 @@
 
 #include "Components/SceneComponent.h"
 #include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "VoxelCore/ChunkSection.h"
 #include "VoxelCore/Meshing/ChunkMesher.h"
 #include "VoxelCore/VoxelWorld.h"
@@ -66,11 +67,11 @@ void AVoxelSectionPreview::DebugSetBlock(FIntVector WorldBlockCoord, bool bStone
 		if (LocalAxisCoord != 0 && LocalAxisCoord != Voxel::SectionSizeInBlocks - 1)
 			continue;
 		
-		FIntVector NeighbourSectionCoord = SectionCoord;
-		NeighbourSectionCoord[Axis] += LocalAxisCoord == 0 ? -1 : 1;
+		FIntVector NeighborSectionCoord = SectionCoord;
+		NeighborSectionCoord[Axis] += LocalAxisCoord == 0 ? -1 : 1;
 		
-		if (SectionMeshes.Contains(NeighbourSectionCoord))
-			RebuildSection(NeighbourSectionCoord);
+		if (SectionMeshes.Contains(NeighborSectionCoord))
+			RebuildSection(NeighborSectionCoord);
 	}
 }
 
@@ -98,7 +99,10 @@ void AVoxelSectionPreview::ResetPreviewWorld()
 			for (int32 Z = 0; Z < HeightInBlocks; ++Z)
 			{
 				const FIntVector WorldBlockCoord(X, Y, Z);
-				PreviewWorld.TrySetBlockType(WorldBlockCoord, Voxel::EBlockType::Stone);
+				const Voxel::EBlockType Type = 
+					Z == HeightInBlocks - 1 ? Voxel::EBlockType::Grass : Voxel::EBlockType::Stone;
+
+				PreviewWorld.TrySetBlockType(WorldBlockCoord, Type);
 			}
 		}
 	}
@@ -122,28 +126,38 @@ void AVoxelSectionPreview::RebuildSection(const FIntVector& SectionCoord)
 		return PreviewWorld.GetBlockType(WorldBlockCoord);
 	};
 		
-	const Voxel::FChunkMeshData MeshData = bUseGreedy 
+	const Voxel::FChunkMeshResult MeshResult = bUseGreedy 
 		? Voxel::FChunkMesher::BuildGreedyMesh(Section, SampleOutside)
 		: Voxel::FChunkMesher::BuildCulledMesh(Section, SampleOutside);
 		
-	if (MeshData.Indices.IsEmpty())
+	auto SubmitLayer = [Mesh](int32 Slot, const Voxel::FChunkMeshData& MeshData, UMaterialInterface* Material)
 	{
-		Mesh->ClearMeshSection(0);
-	}
-	else
-	{
+		if (MeshData.Indices.IsEmpty())
+		{
+			Mesh->ClearMeshSection(Slot);
+			return;
+		}
+
 		Mesh->CreateMeshSection(
-        	0,
-        	MeshData.Vertices,
-        	MeshData.Indices,
-        	MeshData.Normals,
-        	MeshData.UVs,
-        	TArray<FColor>{},
-        	TArray<FProcMeshTangent>{},
-        	false
-        );
-	}
-	
+			Slot,
+			MeshData.Vertices,
+			MeshData.Indices,
+			MeshData.Normals,
+			MeshData.UVs,
+			MeshData.TextureLayerUVs,
+			TArray<FVector2D>{},
+			TArray<FVector2D>{},
+			TArray<FColor>{},
+			TArray<FProcMeshTangent>{},
+			false
+		);
+		
+		Mesh->SetMaterial(Slot, Material);
+	};
+
+	SubmitLayer(0, MeshResult.Opaque, OpaqueMaterials.Get());
+	SubmitLayer(1, MeshResult.Cutout, CutoutMaterials.Get());
+	SubmitLayer(2, MeshResult.Translucent, TranslucentMaterials.Get());
 	
 	UE_LOG(
 		LogVoxelCraft,
@@ -151,9 +165,9 @@ void AVoxelSectionPreview::RebuildSection(const FIntVector& SectionCoord)
 		TEXT("Section=%s Mesher=%s Vertices=%d, Triangles=%d Quads=%d"),
 		*SectionCoord.ToString(),
 		bUseGreedy ? TEXT("Greedy") : TEXT("Culled"),
-		MeshData.Vertices.Num(),
-		MeshData.Indices.Num() / 3,
-		MeshData.Indices.Num() / 6
+		MeshResult.NumVertices(),
+		MeshResult.NumIndices() / 3,
+		MeshResult.NumIndices() / 6
 	);
 }
 

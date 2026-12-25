@@ -44,7 +44,7 @@ namespace Voxel
 	};
 	
 	void FChunkMesher::AppendQuad(FChunkMeshData& MeshData, const FVector& V0, const FVector& V1, const FVector& V2,
-		const FVector& V3, const FVector& Normal, const FIntPoint& QuadSizeInBlocks)
+		const FVector& V3, const FVector& Normal, const EBlockTexture BlockTexture, const FIntPoint& QuadSizeInBlocks)
 	{
 		const int32 BaseIndex = MeshData.Vertices.Num();
     	
@@ -63,38 +63,46 @@ namespace Voxel
 			FVector2D{double(QuadSizeInBlocks.X), double(QuadSizeInBlocks.Y)},
 			FVector2D{double(QuadSizeInBlocks.X), 0}
 		});
+		
+		const FVector2D TextureLayerUV = FVector2D(static_cast<double>(BlockTexture), 0);
+		MeshData.TextureLayerUVs.Append({
+			TextureLayerUV,
+			TextureLayerUV,
+			TextureLayerUV,
+			TextureLayerUV
+		});
 	}
 
-	FChunkMeshData FChunkMesher::BuildNaiveMesh(const FChunkSection& ChunkSection)
+	FChunkMeshResult FChunkMesher::BuildNaiveMesh(const FChunkSection& ChunkSection)
 	{
 		return BuildMesh(ChunkSection, false,
 			[](FIntVector) { return EBlockType::Air; }
 		);
 	}
 
-	FChunkMeshData FChunkMesher::BuildCulledMesh(const FChunkSection& ChunkSection)
+	FChunkMeshResult FChunkMesher::BuildCulledMesh(const FChunkSection& ChunkSection)
 	{
 		return BuildMesh(ChunkSection, true,
 			[](FIntVector) { return EBlockType::Air; }
 		);
 	}
 
-	FChunkMeshData FChunkMesher::BuildCulledMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SampleOutside)
+	FChunkMeshResult FChunkMesher::BuildCulledMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SampleOutside)
 	{
 		return BuildMesh(ChunkSection, true, SampleOutside);
 	}
 
-	FChunkMeshData FChunkMesher::BuildGreedyMesh(const FChunkSection& ChunkSection)
+	FChunkMeshResult FChunkMesher::BuildGreedyMesh(const FChunkSection& ChunkSection)
 	{
 		return BuildGreedyMesh(ChunkSection,
 			[](FIntVector) { return EBlockType::Air; }
 		);
 	}
 
-	FChunkMeshData FChunkMesher::BuildGreedyMesh(const FChunkSection& ChunkSection,
+	FChunkMeshResult FChunkMesher::BuildGreedyMesh(const FChunkSection& ChunkSection,
 		const FBoundarySampler& SampleOutside)
 	{
-		FChunkMeshData ChunkMeshData;
+		FChunkMeshResult ChunkMeshResult;
 		
 		FFaceMask Mask;
 		for (const FBlockFace& Face : BlockFaces)
@@ -111,8 +119,13 @@ namespace Voxel
 				{
 					for (int32 U = 0; U < SectionSizeInBlocks; ++U)
 					{
-						if (Mask[V][U] == EBlockType::Air)
+						const EBlockType BlockType = Mask[V][U];
+						
+						if (BlockType == EBlockType::Air)
 							continue;
+						
+						const FBlockDefinition BlockDefinition = GetBlockDefinition(BlockType);
+						FChunkMeshData* ChunkMeshData = ChunkMeshResult.FindLayer(BlockDefinition.RenderLayer);
 						
 						const FIntPoint QuadSizeInBlocks = ConsumeRectangle(Mask, U, V);
 						
@@ -122,12 +135,13 @@ namespace Voxel
 						const FIntVector DU = AxisU * QuadSizeInBlocks.X;
 						const FIntVector DV = AxisV * QuadSizeInBlocks.Y;
 						
-						AppendQuad(ChunkMeshData,
+						AppendQuad(*ChunkMeshData,
 							FVector(LocalVertexCoord) * BlockSizeInCm,
 							FVector(LocalVertexCoord + DV) * BlockSizeInCm,
 							FVector(LocalVertexCoord + DU + DV) * BlockSizeInCm,
 							FVector(LocalVertexCoord + DU) * BlockSizeInCm,
 							FVector(Face.Direction),
+							BlockDefinition.GetBlockTexture(Face.Direction.Z),
 							QuadSizeInBlocks
 						);
 					}
@@ -135,12 +149,12 @@ namespace Voxel
 			}
 		}
 		
-		return ChunkMeshData;
+		return ChunkMeshResult;
 	}
 
-	FChunkMeshData FChunkMesher::BuildMesh(const FChunkSection& ChunkSection, bool bCullHiddenFace, const FBoundarySampler& SampleOutside)
+	FChunkMeshResult FChunkMesher::BuildMesh(const FChunkSection& ChunkSection, bool bCullHiddenFace, const FBoundarySampler& SampleOutside)
 	{
-		FChunkMeshData ChunkMeshData;
+		FChunkMeshResult ChunkMeshResult;
 		
 		for (int32 Z = 0; Z < SectionSizeInBlocks; ++Z)
 		{
@@ -150,22 +164,24 @@ namespace Voxel
 				{
 					const FIntVector LocalBlockCoord(X, Y, Z);
 					const EBlockType BlockType = ChunkSection.GetBlockType(LocalBlockCoord);
-					
-					if (!GetBlockDefinition(BlockType).bRenderable)
+					const FBlockDefinition& BlockDefinition = GetBlockDefinition(BlockType);
+					if (BlockDefinition.RenderLayer == EBlockRenderLayer::None)
 						continue;
 					
+					FChunkMeshData* ChunkMeshData = ChunkMeshResult.FindLayer(BlockDefinition.RenderLayer);
 					for (const FBlockFace& Face : BlockFaces)
 					{
 						if (bCullHiddenFace && IsOccluded(LocalBlockCoord + Face.Direction, ChunkSection, SampleOutside))
 							continue;
 						
 						AppendQuad(
-							ChunkMeshData,
+							*ChunkMeshData,
 							FVector(LocalBlockCoord + Face.CornerOffsets[0]) * BlockSizeInCm,
 							FVector(LocalBlockCoord + Face.CornerOffsets[1]) * BlockSizeInCm,
 							FVector(LocalBlockCoord + Face.CornerOffsets[2]) * BlockSizeInCm,
 							FVector(LocalBlockCoord + Face.CornerOffsets[3]) * BlockSizeInCm,
-							FVector(Face.Direction)
+							FVector(Face.Direction),
+							BlockDefinition.GetBlockTexture(Face.Direction.Z)
 							);
 					}
 					
@@ -173,18 +189,23 @@ namespace Voxel
 			}
 		}
 		
-		return ChunkMeshData;
+		return ChunkMeshResult;
 	}
 
-	bool FChunkMesher::IsOccluded(const FIntVector NeighbourLocalBlockCoord, const FChunkSection& Section,
+	bool FChunkMesher::IsOccluded(const FIntVector NeighborLocalBlockCoord, const FChunkSection& Section,
 		const FBoundarySampler& SampleOutside)
 	{
-		return IsInsideSection(NeighbourLocalBlockCoord)
-			? GetBlockDefinition(Section.GetBlockType(NeighbourLocalBlockCoord)).bOccludeNeighborFace
-			: GetBlockDefinition(SampleOutside(NeighbourLocalBlockCoord)).bOccludeNeighborFace;
+		return IsInsideSection(NeighborLocalBlockCoord)
+			? GetBlockDefinition(Section.GetBlockType(NeighborLocalBlockCoord)).bOccludeNeighborFace
+			: GetBlockDefinition(SampleOutside(NeighborLocalBlockCoord)).bOccludeNeighborFace;
 	}
 
-	// Build face mask per slice
+	/* 
+	 * Build face mask per slice.
+	 * For each quad, we check if the block is renderable and if its neighbor does not occlude the block.
+	 * If so, we set the block type in the mask as its original type.
+	 * If not, we set it as Air instead.
+	 */
 	void FChunkMesher::BuildFaceMask(const FChunkSection& Section, FFaceMask& Mask, const FBlockFace& Face,
 		const int32 SliceIndex, const FBoundarySampler& SampleOutside)
 	{
@@ -199,15 +220,15 @@ namespace Voxel
 			{
 				const FIntVector LocalBlockCoord = SliceOriginBlockCoord + AxisU * U + AxisV * V;
 				
-				const EBlockType Type = Section.GetBlockType(LocalBlockCoord);
+				const EBlockType BlockType = Section.GetBlockType(LocalBlockCoord);
 				
 				Mask[V][U] = EBlockType::Air;
 				
-				// The block itself should be renderable and it should not be occluded by its neighbour
-				if (GetBlockDefinition(Type).bRenderable
+				// The block itself should be renderable, and it should not be occluded by its neighbor
+				if (GetBlockDefinition(BlockType).RenderLayer != EBlockRenderLayer::None
 					&& !IsOccluded(LocalBlockCoord + Face.Direction, Section, SampleOutside))
 				{
-					Mask[V][U] = Type;
+					Mask[V][U] = BlockType;
 				}
 			}
 		}

@@ -29,11 +29,11 @@ namespace Voxel
 	class FChunkMesher
 	{
 	public:
-		static FChunkMeshData BuildNaiveMesh(const FChunkSection& ChunkSection);
-		static FChunkMeshData BuildCulledMesh(const FChunkSection& ChunkSection);
-		static FChunkMeshData BuildCulledMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SampleOutside);
-		static FChunkMeshData BuildGreedyMesh(const FChunkSection& ChunkSection);
-		static FChunkMeshData BuildGreedyMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SampleOutside);
+		static FChunkMeshResult BuildNaiveMesh(const FChunkSection& ChunkSection);
+		static FChunkMeshResult BuildCulledMesh(const FChunkSection& ChunkSection);
+		static FChunkMeshResult BuildCulledMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SampleOutside);
+		static FChunkMeshResult BuildGreedyMesh(const FChunkSection& ChunkSection);
+		static FChunkMeshResult BuildGreedyMesh(const FChunkSection& ChunkSection, const FBoundarySampler& SampleOutside);
 		
 	private:
 		static void AppendQuad(
@@ -43,12 +43,13 @@ namespace Voxel
 			const FVector& V2,
 			const FVector& V3,
 			const FVector& Normal,
+			const EBlockTexture BlockTexture,
 			const FIntPoint& QuadSizeInBlocks = FIntPoint(1, 1)
 		);
-		static FChunkMeshData BuildMesh(const FChunkSection& ChunkSection, bool bCullHiddenFace, const FBoundarySampler& SampleOutside);
+		static FChunkMeshResult BuildMesh(const FChunkSection& ChunkSection, bool bCullHiddenFace, const FBoundarySampler& SampleOutside);
 		
 		// Utils
-		static bool IsOccluded(FIntVector NeighbourLocalBlockCoord, const FChunkSection& Section,
+		static bool IsOccluded(FIntVector NeighborLocalBlockCoord, const FChunkSection& Section,
 			const FBoundarySampler& SampleOutside);
 		static void BuildFaceMask(const FChunkSection& Section, FFaceMask& Mask, const FBlockFace& Face,
 			int32 SliceIndex, const FBoundarySampler& SampleOutside);
